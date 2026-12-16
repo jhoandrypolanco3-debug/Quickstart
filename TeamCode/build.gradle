@@ -26,4 +26,6 @@ android {
 
 dependencies {
     implementation project(':FtcRobotController')
+    // Panels: web dashboard (live variables, telemetry, graphs). Open http://192.168.43.1:8001
+    implementation 'com.bylazar:fullpanels:1.0.20'
 }
