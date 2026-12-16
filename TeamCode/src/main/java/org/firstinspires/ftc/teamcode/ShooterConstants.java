@@ -17,7 +17,7 @@ public class ShooterConstants {
     // Encoder ticks per revolution of the motor shaft.
     // 28 = goBILDA Yellow Jacket 1:1 (6000 RPM) or a bare REV HD Hex motor.
     public static double TICKS_PER_REV = 28.0;
-    public static double MAX_RPM = 6000.0;
+    public static double MAX_RPM = 5000;
 
     // Spin direction. Flip one if that wheel turns the wrong way to shoot.
     public static boolean S1_REVERSED = false;
