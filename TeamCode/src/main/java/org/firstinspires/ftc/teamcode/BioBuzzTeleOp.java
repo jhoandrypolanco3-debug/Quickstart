@@ -1,8 +1,12 @@
 package org.firstinspires.ftc.teamcode;
 
 import com.bylazar.configurables.annotations.Configurable;
+import com.bylazar.field.FieldManager;
+import com.bylazar.field.PanelsField;
 import com.bylazar.telemetry.JoinedTelemetry;
 import com.bylazar.telemetry.PanelsTelemetry;
+import com.pedropathing.math.Pose;
+import com.pedropathing.revhub.localizers.PinpointLocalizer;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.DcMotor;
@@ -14,6 +18,8 @@ import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.util.Range;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
+import org.firstinspires.ftc.teamcode.auto.StartToParkAuto;
+import org.firstinspires.ftc.teamcode.pedro.Constants;
 
 import java.util.Locale;
 
@@ -57,6 +63,14 @@ public class BioBuzzTeleOp extends LinearOpMode {
     private boolean prevDpadRight = false;
 
     private double smoothFl = 0.0, smoothBl = 0.0, smoothFr = 0.0, smoothBr = 0.0;
+
+    // HIVE aim (hold A). Values live in HiveAim.
+    private PinpointLocalizer pinpoint; // null if "pinpoint" isn't in the robot configuration
+    private boolean red = true;       // our alliance, picked in init: sets the HIVE, the zones and the start pose
+    private boolean leftCell = false; // CELL on the robot's side of the HIVE (HiveAim.leftCell)
+    private boolean prevBack = false;
+    private FieldManager field;
+    private ShootingZones.Zone zone; // shooting zone the robot is in, null = none (default RPM)
 
     @Override
     public void runOpMode() {
@@ -109,16 +123,37 @@ public class BioBuzzTeleOp extends LinearOpMode {
             transfer.setPower(0.0);
         }
 
-        tele.addLine("=== BIOBUZZ TELEOP ===");
-        tele.addData("Devices", "Shooter1:%s Shooter2:%s Intake:%s Transfer:%s Servo:%s",
-                shooter1 != null ? "OK" : "MISSING",
-                shooter2 != null ? "OK" : "MISSING",
-                intake != null ? "OK" : "MISSING",
-                transfer != null ? "OK" : "MISSING",
-                axonServo != null ? "OK" : "MISSING");
-        tele.update();
+        // Pinpoint pose for the HIVE aim. Robot must sit still here: the Pinpoint recalibrates its IMU.
+        pinpoint = getPinpointSafe();
+        field = PanelsField.INSTANCE.getField();
+        field.setOffsets(PanelsField.INSTANCE.getPresets().getPEDRO_PATHING());
 
-        waitForStart();
+        // Start from where AUTO left the robot. With no AUTO pose (or after BACK), use the AUTO start spot.
+        red = PoseStorage.red;
+        boolean useAutoPose = PoseStorage.pose != null;
+        while (opModeInInit()) {
+            if (gamepad1.x) red = false;
+            if (gamepad1.b) red = true;
+            if (gamepad1.back) useAutoPose = false;
+
+            tele.addLine("=== BIOBUZZ TELEOP ===");
+            tele.addData("Devices", "Shooter1:%s Shooter2:%s Intake:%s Transfer:%s Servo:%s Pinpoint:%s",
+                    shooter1 != null ? "OK" : "MISSING",
+                    shooter2 != null ? "OK" : "MISSING",
+                    intake != null ? "OK" : "MISSING",
+                    transfer != null ? "OK" : "MISSING",
+                    axonServo != null ? "OK" : "MISSING",
+                    pinpoint != null ? "OK" : "MISSING");
+            tele.addData("Alliance", "%s   (X = blue, B = red)", red ? "RED" : "BLUE");
+            tele.addData("Start pose", useAutoPose
+                    ? "from AUTO: " + poseText(PoseStorage.pose) + "   (BACK = use start spot)"
+                    : "AUTO start spot: " + poseText(StartToParkAuto.startPose(red)));
+            tele.update();
+        }
+
+        if (pinpoint != null) {
+            pinpoint.setPose(useAutoPose ? PoseStorage.pose : StartToParkAuto.startPose(red));
+        }
         loopTimer.reset();
 
         while (opModeIsActive()) {
@@ -141,6 +176,31 @@ public class BioBuzzTeleOp extends LinearOpMode {
 
             // Slow drive moved to the left stick button, because LB now runs the intake.
             double speed = gamepad1.left_stick_button ? SLOW_MODE_SPEED : NORMAL_MODE_SPEED;
+
+            // HIVE AIM: hold A and the robot turns itself toward our alliance's HIVE (left stick still drives).
+            // It aims at the CELL on the robot's side of the HIVE, so from either side it faces the right one.
+            // BACK = robot is on the AUTO start spot, reset the pose.
+            Pose robotPose = null;
+            if (pinpoint != null) {
+                pinpoint.update();
+                if (gamepad1.back && !prevBack) pinpoint.setPose(StartToParkAuto.startPose(red));
+                robotPose = pinpoint.pose();
+                leftCell = HiveAim.leftCell(robotPose, red, leftCell);
+            }
+            prevBack = gamepad1.back;
+            Pose hiveTarget = HiveAim.target(red, leftCell);
+            double aimError = 0.0;
+            boolean aiming = false;
+            if (robotPose != null) {
+                zone = ShootingZones.find(robotPose, red, zone);
+                aimError = HiveAim.error(robotPose, hiveTarget, zone != null ? zone.aimOffsetDeg : 0.0);
+                aiming = gamepad1.a;
+                if (aiming) {
+                    // Replaces the right stick. Positive = counter-clockwise with this TeleOp's motor setup.
+                    // Divided by speed so slow mode doesn't weaken the turn controller.
+                    rotate = HiveAim.turnPower(aimError, pinpoint.velocity().omega) / speed;
+                }
+            }
 
             double frontLeftPower  = drive + strafe + rotate;
             double frontRightPower = drive - strafe - rotate;
@@ -180,13 +240,21 @@ public class BioBuzzTeleOp extends LinearOpMode {
             prevDpadRight = gamepad1.dpad_right;
 
             // dpad left/right moves both wheels together, so the spin difference stays the same.
+            // Inside a shooting zone it changes that zone's speeds; outside, the ShooterConstants defaults.
             double rpmChange = 0.0;
             if (dpadLeftPressed) rpmChange = -ShooterConstants.RPM_STEP;
             else if (dpadRightPressed) rpmChange = ShooterConstants.RPM_STEP;
             if (rpmChange != 0.0) {
-                ShooterConstants.S1_TARGET_RPM = Range.clip(ShooterConstants.S1_TARGET_RPM + rpmChange, 0.0, ShooterConstants.MAX_RPM);
-                ShooterConstants.S2_TARGET_RPM = Range.clip(ShooterConstants.S2_TARGET_RPM + rpmChange, 0.0, ShooterConstants.MAX_RPM);
+                if (zone != null) {
+                    zone.s1Rpm = Range.clip(zone.s1Rpm + rpmChange, 0.0, ShooterConstants.MAX_RPM);
+                    zone.s2Rpm = Range.clip(zone.s2Rpm + rpmChange, 0.0, ShooterConstants.MAX_RPM);
+                } else {
+                    ShooterConstants.S1_TARGET_RPM = Range.clip(ShooterConstants.S1_TARGET_RPM + rpmChange, 0.0, ShooterConstants.MAX_RPM);
+                    ShooterConstants.S2_TARGET_RPM = Range.clip(ShooterConstants.S2_TARGET_RPM + rpmChange, 0.0, ShooterConstants.MAX_RPM);
+                }
             }
+            double s1Goal = zone != null ? zone.s1Rpm : ShooterConstants.S1_TARGET_RPM;
+            double s2Goal = zone != null ? zone.s2Rpm : ShooterConstants.S2_TARGET_RPM;
 
             // Send new PIDF to the hub if it was changed in Panels.
             if (shooter1 != null && !ShooterConstants.samePidf(appliedS1Pidf, ShooterConstants.s1Pidf())) {
@@ -199,8 +267,8 @@ public class BioBuzzTeleOp extends LinearOpMode {
             }
 
             // setVelocity() uses the hub's PIDF: target RPM when on, 0 when off.
-            double s1Target = shooterActive ? ShooterConstants.S1_TARGET_RPM : 0.0;
-            double s2Target = shooterActive ? ShooterConstants.S2_TARGET_RPM : 0.0;
+            double s1Target = shooterActive ? s1Goal : 0.0;
+            double s2Target = shooterActive ? s2Goal : 0.0;
             if (shooter1 != null) shooter1.setVelocity(ShooterConstants.rpmToTicks(s1Target));
             if (shooter2 != null) shooter2.setVelocity(ShooterConstants.rpmToTicks(s2Target));
 
@@ -208,8 +276,8 @@ public class BioBuzzTeleOp extends LinearOpMode {
             double s2Rpm = shooter2 != null ? ShooterConstants.ticksToRpm(shooter2.getVelocity()) : 0.0;
             boolean shooterReady = shooterActive
                     && (shooter1 != null || shooter2 != null)
-                    && (shooter1 == null || Math.abs(ShooterConstants.S1_TARGET_RPM - s1Rpm) <= ShooterConstants.READY_TOLERANCE_RPM)
-                    && (shooter2 == null || Math.abs(ShooterConstants.S2_TARGET_RPM - s2Rpm) <= ShooterConstants.READY_TOLERANCE_RPM);
+                    && (shooter1 == null || Math.abs(s1Goal - s1Rpm) <= ShooterConstants.READY_TOLERANCE_RPM)
+                    && (shooter2 == null || Math.abs(s2Goal - s2Rpm) <= ShooterConstants.READY_TOLERANCE_RPM);
             // Short rumble the moment both wheels reach speed, so the driver knows to shoot.
             if (shooterReady && !wasReady) gamepad1.rumble(150);
             wasReady = shooterReady;
@@ -263,6 +331,23 @@ public class BioBuzzTeleOp extends LinearOpMode {
                 tele.addData("S2 Velocity", s2Rpm);
             }
             tele.addData("[INTAKE]", "Intake:%.2f  Transfer:%.2f", intakePow, transferPow);
+            if (robotPose != null) {
+                tele.addData("[AIM]", "%s HIVE  %s CELL (%s)  error %.1f deg  %s",
+                        red ? "RED" : "BLUE",
+                        leftCell ? "LEFT" : "RIGHT",
+                        hiveTarget.y() < HiveAim.FIELD_CENTER ? "audience side" : "back-wall side",
+                        Math.toDegrees(aimError),
+                        !aiming ? "(hold A)" : HiveAim.onTarget(aimError) ? "ON TARGET" : "turning");
+                tele.addData("[ZONE]", zone == null
+                        ? "none: default RPM"
+                        : String.format(Locale.US, "%s  S1 %.0f  S2 %.0f  aim offset %+.1f deg",
+                                zone.name, zone.s1Rpm, zone.s2Rpm, HiveAim.AIM_OFFSET_DEG + zone.aimOffsetDeg));
+                tele.addData("[POSE]", poseText(robotPose));
+                tele.addData("Aim Error", Math.toDegrees(aimError)); // plain number for the Panels graph
+                drawField(robotPose, hiveTarget, aiming);
+            } else {
+                tele.addData("[AIM]", "Pinpoint MISSING: aim off");
+            }
             tele.update();
         }
 
@@ -279,6 +364,57 @@ public class BioBuzzTeleOp extends LinearOpMode {
         motor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
         motor.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, pidf);
         motor.setPower(0.0);
+    }
+
+    /** Shooting zones, robot (circle + front line) and aim point on the Panels field, in Pedro coordinates. */
+    private void drawField(Pose robot, Pose target, boolean aiming) {
+        if (ShootingZones.ENABLED) {
+            for (ShootingZones.Zone z : ShootingZones.ZONES) {
+                if (!z.enabled) continue;
+                field.setStyle("transparent", z == zone ? "yellow" : "gray", z == zone ? 1.0 : 0.5);
+                drawZone(z);
+            }
+        }
+        field.setStyle("transparent", red ? "red" : "blue", 0.75);
+        field.moveCursor(target.x(), target.y());
+        field.circle(4);
+        field.moveCursor(robot.x(), robot.y());
+        field.circle(8);
+        field.moveCursor(robot.x(), robot.y());
+        field.line(robot.x() + 10 * Math.cos(robot.heading()), robot.y() + 10 * Math.sin(robot.heading()));
+        if (aiming) {
+            field.moveCursor(robot.x(), robot.y());
+            field.line(target.x(), target.y());
+        }
+        field.update();
+    }
+
+    /** Outline of one zone. Zones are stored for red, so blue turns the corners 180 degrees. */
+    private void drawZone(ShootingZones.Zone z) {
+        double[] xs = {z.minX, z.maxX, z.maxX, z.minX};
+        double[] ys = {z.minY, z.minY, z.maxY, z.maxY};
+        for (int i = 0; i < 4; i++) {
+            if (!red) {
+                xs[i] = 2 * ShootingZones.FIELD_CENTER - xs[i];
+                ys[i] = 2 * ShootingZones.FIELD_CENTER - ys[i];
+            }
+        }
+        for (int i = 0; i < 4; i++) {
+            field.moveCursor(xs[i], ys[i]);
+            field.line(xs[(i + 1) % 4], ys[(i + 1) % 4]);
+        }
+    }
+
+    private static String poseText(Pose p) {
+        return String.format(Locale.US, "x %.1f  y %.1f  heading %.0f deg", p.x(), p.y(), Math.toDegrees(p.heading()));
+    }
+
+    private PinpointLocalizer getPinpointSafe() {
+        try {
+            return new PinpointLocalizer(hardwareMap, Constants.localizerConfig);
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     private DcMotorEx getMotorExSafe(String name) {

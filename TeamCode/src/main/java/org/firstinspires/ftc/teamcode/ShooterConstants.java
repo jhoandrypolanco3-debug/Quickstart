@@ -25,18 +25,18 @@ public class ShooterConstants {
 
     // Target speeds. Equal = straight shot; different = backspin or topspin.
     public static double S1_TARGET_RPM = 2000;
-    public static double S2_TARGET_RPM = 1500;
+    public static double S2_TARGET_RPM = 1475;
     public static double RPM_STEP = 150.0;            // dpad left / right in TeleOp
     public static double READY_TOLERANCE_RPM = 75.0;  // "at speed" window for the rumble
 
     // Hub velocity PIDF, one set per wheel.
     // Starting point: F = 32767 / max ticks per second, P = 0.1*F, I = 0.1*P, D = 0.
-    public static double S1_P = 20;
+    public static double S1_P = 100;
     public static double S1_I = 0.117;
     public static double S1_D = 0.0;
     public static double S1_F = 13.55;
 
-    public static double S2_P = 20;
+    public static double S2_P = 100;
     public static double S2_I = 0.117;
     public static double S2_D = 0.0;
     public static double S2_F = 13.55;

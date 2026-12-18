@@ -52,12 +52,40 @@ public class Constants {
     // Pick "FOUR_BAR" when the procedure asks for the pod type.
     public static PinpointConfig localizerConfig = new PinpointConfig(c -> {
         c.name.set("pinpoint");
-        c.podType.set(GoBildaPinpointDriver.GoBildaOdometryPods.goBILDA_4_BAR_POD); // goBILDA 4-bar pods
+        c.podType.set(GoBildaPinpointDriver.GoBildaOdometryPods.goBILDA_4_BAR_POD);
+        c.xPodOffset.set(-4.2157200407525535);
+        c.yPodOffset.set(-6.771620323163357);
+        c.xPodDirection.set(GoBildaPinpointDriver.EncoderDirection.FORWARD);
+        c.yPodDirection.set(GoBildaPinpointDriver.EncoderDirection.FORWARD);
+        c.globalDistanceUnit.set(DistanceUnit.INCH);
+        c.offsetUnits.set(DistanceUnit.INCH);
     });
-
     // The Foresight Procedure prints every value this needs: paste its whole block here.
-    public static ForesightConfig foresightConfig = new ForesightConfig(c -> {
-    });
+    public static ForesightConfig foresightConfig = new ForesightConfig(
+            c -> {
+                Controller primaryTranslationalForward = Controller.proportional(0.33464133564606957);
+                Controller secondaryTranslationalForward = Controller.proportional(0.12364103174005112);
+                Controller primaryTranslationalLateral = Controller.proportional(0.5133123528367469);
+                Controller secondaryTranslationalLateral = Controller.proportional(0.1896551984144998);
+
+                c.forwardTranslational.set(Controller.piecewise(secondaryTranslationalForward).put(2.5, primaryTranslationalForward));
+                c.strafeTranslational.set(Controller.piecewise(secondaryTranslationalLateral).put(2.5, primaryTranslationalLateral));
+
+                c.coast.set(Controller.proportionalFeedforward(0.012068072880505416));
+                c.brake.set(Controller.proportionalFeedforward(0.010257861948429604));
+
+                c.headingFeedback.set(Controller.proportional(2.10491235313334));
+                c.headingBrakeCoefficients.set(Vector2D.cartesian(0.06154282102587502, 0.0047039404418747445));
+
+                c.linearBrakeCoefficients.set(Matrix.diag(0.06719057976036912, 0.07308072324868754));
+                c.quadraticBrakeCoefficients.set(Matrix.diag(0.002256066036441672, 0.0019861383407448058));
+
+                c.maxAchievableForwardVelocity.set(79.81772145399631);
+                c.maxAchievableStrafeVelocity.set(62.65302745099348);
+                c.naturalForwardDeceleration.set(34.40491932872628);
+                c.naturalStrafeDeceleration.set(72.77991535784948);
+            }
+    );
 
     /** Builds the Follower. The order is Localizer, Drivetrain, Algorithm. */
     public static Follower create(HardwareMap h) {

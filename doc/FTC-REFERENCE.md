@@ -35,6 +35,9 @@ TeamCode/src/main/java/org/firstinspires/ftc/teamcode/
   BioBuzzTeleOp.java       TeleOp "BioBuzz TeleOp 0.1" — mecanum drive, 2-wheel PIDF shooter, intake/transfer, Axon gate
   ShooterPIDFTuner.java    TeleOp "DEBUG Shooter PIDF Tuner" — tune shooter P/I/D/F/RPM live (gamepad or Panels)
   ShooterConstants.java    @Configurable shooter values shared by the two OpModes above
+  HiveAim.java             @Configurable HIVE aim: target CELL position, shooter direction, aim offset, turn controller
+  ShootingZones.java       @Configurable field rectangles (red coords), each with S1/S2 RPM + extra aim offset
+  PoseStorage.java         static pose + alliance handed from AUTO to TeleOp
   pedro/Constants.java     Follower factory: Mecanum + Pinpoint + Foresight (Pinpoint and Foresight values come from AutoTune)
   pedro/Tuning.java        AutoTune procedures: 1. Mecanum, 2. Pinpoint, 3. Foresight, 4. Tests
   pedro/procedures/        Pedro AutoTune procedures copied from the Pedro Quickstart (don't edit unless needed)
@@ -56,6 +59,23 @@ FtcRobotController/.../external/samples/   FTC SDK sample OpModes (copy into Tea
 Left stick drive/strafe, right stick X turn, left-stick-button slow mode, RB toggle shooter,
 dpad L/R ±RPM_STEP, LB (hold) shoot = gate open + feed, LT intake, RT reverse,
 dpad up/down transfer only. Rumble when both wheels are within READY_TOLERANCE_RPM.
+HIVE aim (needs the Pinpoint): hold A = robot turns to face our alliance's HIVE (left stick still drives).
+It aims at the CELL on the robot's side of the HIVE: above the HIVE's middle line (red y > 70.75) the LEFT CELL
+(red (57.5, 84)), below it the RIGHT CELL (red (57.5, 58)), switching only `HiveAim.CELL_SWITCH_MARGIN` past the line.
+The alliance is picked once in init and never changes, so the HIVE and zones stay ours anywhere on the field.
+BACK = reset pose to the AUTO start spot. During init: X = blue, B = red,
+BACK = ignore the pose AUTO left (use the start spot). Pose comes from `PoseStorage` (written every AUTO loop).
+If the robot turns away from the HIVE, set `HiveAim.TURN_REVERSED`; if the shooter is on the back, `SHOOTER_FACING_DEG = 180`.
+Aim heading = direction to the CELL + `HiveAim.AIM_OFFSET_DEG` + the current zone's `aimOffsetDeg` (positive = further left).
+Shooting zones (instead of an RPM-vs-distance regression): when the robot's center is inside a `ShootingZones.ZONES`
+rectangle, the flywheels use that zone's RPM; outside every zone, the `ShooterConstants` defaults. dpad L/R changes the
+RPM of the zone the robot is in. Zones are written in red coordinates and turned 180° for blue; first match wins,
+with `HYSTERESIS_IN` so the speed doesn't flicker on an edge. Panels field draws the zones (current one in yellow).
+Default red zones (drawn by the team on the Panels field): LEFT SIDE x 34–111, y 98–141.5 (above the HIVE, aims at
+the LEFT CELL); RIGHT SIDE x 36–100, y 0–48 (below the HIVE, aims at the RIGHT CELL). Both span the whole HIVE frame,
+across the center line. LEFT/RIGHT = as our drivers see it from behind our alliance wall, so the names mean the same
+place for both alliances. Picture: open `doc/paths/shooting-zones.pp` in the visualizer (red zones, CELL aim points,
+aim lines and a robot tour of four shooting spots). Update it when the zone numbers change.
 
 ### Project conventions (keep new code consistent)
 
@@ -96,6 +116,29 @@ dpad up/down transfer only. Rumble when both wheels are within READY_TOLERANCE_R
 - Units: **inches** and **radians**. Origin at the **bottom-left corner** of the field (field ≈ 141.5 × 141.5 in).
 - +x to the right, +y up the field, heading 0 = facing +x, counter-clockwise positive.
 - From FTC SDK field coordinates (center origin): `new Pose(y + 72, 72 - x, heading - Math.PI / 2)`.
+
+### BIOBUZZ field in Pedro coordinates (from the visualizer's field map and obstacles)
+- Bottom wall (y = 0) = **audience side**. Left wall (x = 0) = **red alliance wall**. Red half x < 70.75, blue half x > 70.75.
+- The field is **rotationally symmetric**: blue = red turned 180° around (70.75, 70.75), not mirrored.
+  In code: `PoseFactory.degrees().rotateAround(70.75, 70.75, 180)`.
+- **Red LOADING ZONE** (PARK zone): x 0–11.4, y ≈ 94.5–117.6. **Blue LOADING ZONE**: x ≈ 130–141.5, y ≈ 24–47.
+- **HIVE** structure: center, about x 46–96, y 50–92 (the visualizer marks only its legs as obstacles: x 46–48.6 and 93.9–96.5).
+  One frame holds two HIVES: **red = left half** (x ≈ 48–66), **blue = right half** (x ≈ 76–93). Each HIVE has two CELLS,
+  one toward the audience and one toward the back wall; the HIVE tips like a seesaw and only the upward CELL scores a TIP.
+  CELL opening centers measured from the visualizer's field image: red (57.5, 58) and (57.5, 84), blue (84.5, 58) and (84.5, 84).
+- **FLOWERs** (robots can't touch them at the start): red side at (47, top wall) and (left wall, 47); blue side at (94.5, audience wall) and (right wall, 94.75).
+- Start rules (G304): touching the wall, fully on your half, not in the LOADING ZONE, not touching a FLOWER.
+  End of AUTO (10.5.4): LEAVE 3 pts = not touching the wall; PARK 5 pts = at least partly in your LOADING ZONE.
+- Robot size: **15.5 in wide × 16.5 in long** (`ROBOT_WIDTH` / `ROBOT_LENGTH` in `StartToParkAuto`). A pose against a wall is half the robot's size from it.
+- Existing auto: `auto/StartToParkAuto.java` (RED/BLUE Start to Park). Red start is (56, 8.25, 90°), park (11.75, 106).
+
+### Visualizer files (https://visualizer.pedropathing.com)
+- File > Open from computer opens `.pp` / `.pp.json` files, which are JSON:
+  `{version:"2.0.0", startPoint:{x,y,headingDeg}, lines:[{id,name,color,kind:"atomic", endPoint:{x,y},
+  controlPoints:[{x,y}], heading:{type:"constant",degrees} | {type:"linear",startDeg,endDeg} | {type:"tangential",reverse}}],
+  sequence:[{kind:"path",lineId}], shapes:[obstacles], robot:{rLength,rWidth,…}}`.
+- Saved paths for this project live in `doc/paths/`, with the robot set to 15.5 × 16.5 in (`robot.rWidth` / `rLength`). The visualizer's default is 16 × 16.
+- For the other alliance, BIOBUZZ needs a 180° **rotation**, not a left-right mirror. Check what "Duplicate mirrored" does before relying on it.
 
 ### Building the Follower — `pedro/Constants.java`
 This robot's real setup is in `pedro/Constants.java` and `pedro/Tuning.java` (Mecanum + Pinpoint). The block below is a general example.
