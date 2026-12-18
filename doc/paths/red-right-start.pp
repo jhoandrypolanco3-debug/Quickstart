@@ -5,18 +5,18 @@
     "y": 8.25,
     "headingDeg": 90,
     "locked": false,
-    "name": "red start"
+    "name": "red right start"
   },
   "lines": [
     {
-      "id": "line-red-to-shoot",
-      "name": "Red start to shoot",
+      "id": "line-red-right-to-shoot",
+      "name": "Red Right start to shoot",
       "color": "#e15759",
       "kind": "atomic",
       "endPoint": {
         "x": 56,
         "y": 26,
-        "name": "red shoot"
+        "name": "red right shoot"
       },
       "controlPoints": [],
       "heading": {
@@ -31,8 +31,8 @@
       "waitAfterName": "shoot"
     },
     {
-      "id": "line-red-shoot-to-park",
-      "name": "Red shoot to park",
+      "id": "line-red-right-shoot-to-park",
+      "name": "Red Right shoot to park",
       "color": "#4e79a7",
       "kind": "atomic",
       "endPoint": {
@@ -223,11 +223,11 @@
   "sequence": [
     {
       "kind": "path",
-      "lineId": "line-red-to-shoot"
+      "lineId": "line-red-right-to-shoot"
     },
     {
       "kind": "path",
-      "lineId": "line-red-shoot-to-park"
+      "lineId": "line-red-right-shoot-to-park"
     }
   ],
   "fieldPoints": [],

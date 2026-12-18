@@ -3,20 +3,20 @@
   "startPoint": {
     "x": 85.5,
     "y": 133.25,
-    "headingDeg": 270,
+    "headingDeg": -90,
     "locked": false,
-    "name": "blue start"
+    "name": "blue right start"
   },
   "lines": [
     {
-      "id": "line-blue-to-shoot",
-      "name": "Blue start to shoot",
+      "id": "line-blue-right-to-shoot",
+      "name": "Blue Right start to shoot",
       "color": "#e15759",
       "kind": "atomic",
       "endPoint": {
         "x": 85.5,
         "y": 115.5,
-        "name": "blue shoot"
+        "name": "blue right shoot"
       },
       "controlPoints": [],
       "heading": {
@@ -31,8 +31,8 @@
       "waitAfterName": "shoot"
     },
     {
-      "id": "line-blue-shoot-to-park",
-      "name": "Blue shoot to park",
+      "id": "line-blue-right-shoot-to-park",
+      "name": "Blue Right shoot to park",
       "color": "#4e79a7",
       "kind": "atomic",
       "endPoint": {
@@ -223,11 +223,11 @@
   "sequence": [
     {
       "kind": "path",
-      "lineId": "line-blue-to-shoot"
+      "lineId": "line-blue-right-to-shoot"
     },
     {
       "kind": "path",
-      "lineId": "line-blue-shoot-to-park"
+      "lineId": "line-blue-right-shoot-to-park"
     }
   ],
   "fieldPoints": [],
