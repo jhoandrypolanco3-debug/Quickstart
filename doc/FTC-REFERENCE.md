@@ -38,6 +38,8 @@ TeamCode/src/main/java/org/firstinspires/ftc/teamcode/
   HiveAim.java             @Configurable HIVE aim: target CELL position, shooter direction, aim offset, turn controller
   ShootingZones.java       @Configurable field rectangles (red coords), each with S1/S2 RPM + extra aim offset
   PoseStorage.java         static pose + alliance handed from AUTO to TeleOp
+  Shooter.java             AUTO scoring hardware: flywheels, intake, transfer, Axon gate (shoots like TeleOp's LB)
+  auto/StartToParkAuto.java  AUTO "RED/BLUE Shoot then Park" (RedStartToPark / BlueStartToPark set the alliance)
   pedro/Constants.java     Follower factory: Mecanum + Pinpoint + Foresight (Pinpoint and Foresight values come from AutoTune)
   pedro/Tuning.java        AutoTune procedures: 1. Mecanum, 2. Pinpoint, 3. Foresight, 4. Tests
   pedro/procedures/        Pedro AutoTune procedures copied from the Pedro Quickstart (don't edit unless needed)
@@ -130,7 +132,13 @@ aim lines and a robot tour of four shooting spots). Update it when the zone numb
 - Start rules (G304): touching the wall, fully on your half, not in the LOADING ZONE, not touching a FLOWER.
   End of AUTO (10.5.4): LEAVE 3 pts = not touching the wall; PARK 5 pts = at least partly in your LOADING ZONE.
 - Robot size: **15.5 in wide × 16.5 in long** (`ROBOT_WIDTH` / `ROBOT_LENGTH` in `StartToParkAuto`). A pose against a wall is half the robot's size from it.
-- Existing auto: `auto/StartToParkAuto.java` (RED/BLUE Start to Park). Red start is (56, 8.25, 90°), park (11.75, 106).
+- Existing auto: `auto/StartToParkAuto.java` (Driver Station: RED/BLUE Shoot then Park). Red start (56, 8.25, 90°) →
+  shoot from (56, 26) in the RIGHT SIDE zone, facing the RIGHT CELL (57.5, 58) at about 87° → park (11.75, 106).
+  Flywheels spin up as soon as it starts. At the spot it waits until both wheels are at speed and the heading is
+  within `HiveAim.ON_TARGET_DEG` (or `AIM_TIMEOUT_S`), then opens the gate and feeds for `SHOOT_TIME_S`.
+  RPM and aim offset come from the shooting zone at the spot, so tuning that zone in TeleOp also tunes the auto shot.
+  Configurables: `SHOOT` (false = park only), `SHOOT_X/Y`, `START_DELAY_S`, `DRIVE_TIMEOUT_S`, `AIM_TIMEOUT_S`, `SHOOT_TIME_S`.
+  Gate positions and feed power are `BioBuzzTeleOp.AXON_OPEN/AXON_CLOSED/SHOOT_FEED_POWER`. About 7 s in all.
 
 ### Visualizer files (https://visualizer.pedropathing.com)
 - File > Open from computer opens `.pp` / `.pp.json` files, which are JSON:

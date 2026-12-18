@@ -9,8 +9,30 @@
   },
   "lines": [
     {
-      "id": "line-blue-start-to-park",
-      "name": "Blue start to park",
+      "id": "line-blue-to-shoot",
+      "name": "Blue start to shoot",
+      "color": "#e15759",
+      "kind": "atomic",
+      "endPoint": {
+        "x": 85.5,
+        "y": 115.5,
+        "name": "blue shoot"
+      },
+      "controlPoints": [],
+      "heading": {
+        "type": "linear",
+        "startDeg": -90,
+        "endDeg": -92.7
+      },
+      "locked": false,
+      "waitBeforeMs": 0,
+      "waitAfterMs": 3000,
+      "waitBeforeName": "",
+      "waitAfterName": "shoot"
+    },
+    {
+      "id": "line-blue-shoot-to-park",
+      "name": "Blue shoot to park",
       "color": "#4e79a7",
       "kind": "atomic",
       "endPoint": {
@@ -25,8 +47,9 @@
         }
       ],
       "heading": {
-        "type": "constant",
-        "degrees": 270
+        "type": "linear",
+        "startDeg": -92.7,
+        "endDeg": -90
       },
       "locked": false,
       "waitBeforeMs": 0,
@@ -200,7 +223,11 @@
   "sequence": [
     {
       "kind": "path",
-      "lineId": "line-blue-start-to-park"
+      "lineId": "line-blue-to-shoot"
+    },
+    {
+      "kind": "path",
+      "lineId": "line-blue-shoot-to-park"
     }
   ],
   "fieldPoints": [],
