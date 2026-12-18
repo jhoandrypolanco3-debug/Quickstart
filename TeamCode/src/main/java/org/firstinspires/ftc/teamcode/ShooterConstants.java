@@ -24,8 +24,8 @@ public class ShooterConstants {
     public static boolean S2_REVERSED = false;
 
     // Target speeds. Equal = straight shot; different = backspin or topspin.
-    public static double S1_TARGET_RPM = 1850;
-    public static double S2_TARGET_RPM = 1850;
+    public static double S1_TARGET_RPM = 2000;
+    public static double S2_TARGET_RPM = 1500;
     public static double RPM_STEP = 150.0;            // dpad left / right in TeleOp
     public static double READY_TOLERANCE_RPM = 75.0;  // "at speed" window for the rumble
 
